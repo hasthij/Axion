@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { bot, guild, guildList, keys, listenBot, loadKeys, turnOn } from './lib/bot.svelte'
+  import { bot, guildList, keys, listenBot, loadKeys, turnOn } from './lib/bot.svelte'
   import BotGate from './lib/BotGate.svelte'
   import Confirm from './lib/Confirm.svelte'
   import Icon, { type IconName } from './lib/Icon.svelte'
@@ -9,10 +9,10 @@
   import { startMixer } from './lib/mixer.svelte'
   import { saved } from './lib/saved.svelte'
   import { connect, listenSession } from './lib/session.svelte'
+  import ServerSwitch from './lib/ServerSwitch.svelte'
   import Settings from './lib/Settings.svelte'
   import Setup from './lib/Setup.svelte'
   import Soundboard from './lib/Soundboard.svelte'
-  import Streams from './lib/Streams.svelte'
   import { attempt, dismiss, ui, type Tab } from './lib/ui.svelte'
   import { installUpdate, startUpdates, update } from './lib/update.svelte'
   import Voice from './lib/Voice.svelte'
@@ -21,12 +21,10 @@
     { id: 'voice', label: 'Voice', icon: 'voice' },
     { id: 'messages', label: 'Messages', icon: 'messages' },
     { id: 'sounds', label: 'Sounds', icon: 'sounds' },
-    { id: 'streams', label: 'Streams', icon: 'streams' },
     { id: 'mixer', label: 'Mixer', icon: 'mixer' },
     { id: 'settings', label: 'Settings', icon: 'settings' },
   ]
   const STATE = { off: 'Bot off', connecting: 'Connecting…', online: 'Online', error: 'Bot stopped' }
-  const botTab = $derived(ui.tab !== 'mixer' && ui.tab !== 'settings')
 
   onMount(() => {
     const stops = [listenBot(), listenSession(), startMixer()]
@@ -58,12 +56,8 @@
     </nav>
     <div class="page">
       <header>
+        {#if ui.tab !== 'mixer' && guildList().length}<ServerSwitch />{/if}
         <h1>{TABS.find((t) => t.id === ui.tab)?.label}</h1>
-        {#if botTab && bot.state === 'online' && guild()}
-          <select class="field" aria-label="Server" value={guild()!.id} onchange={(e) => (saved.guild = e.currentTarget.value)}>
-            {#each guildList() as g (g.id)}<option value={g.id}>{g.name}</option>{/each}
-          </select>
-        {/if}
         <button class="state {bot.state}" title="Bot settings" onclick={() => (ui.tab = 'settings')}><i></i>{STATE[bot.state]}</button>
       </header>
       {#if update.next}
@@ -79,8 +73,7 @@
           <BotGate>
             {#if ui.tab === 'voice'}<Voice />
             {:else if ui.tab === 'messages'}<Messages />
-            {:else if ui.tab === 'sounds'}<Soundboard />
-            {:else}<Streams />{/if}
+            {:else}<Soundboard />{/if}
           </BotGate>
         {/if}
       </main>
@@ -107,7 +100,6 @@
   .page { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   header { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--surface-2); }
   h1 { font-size: 20px; margin-right: auto; }
-  header select { width: auto; min-width: 0; max-width: 240px; min-height: 34px; padding: 4px 10px; }
   .state { display: inline-flex; align-items: center; gap: 8px; min-height: 34px; padding: 4px 8px; border: 0; background: transparent; color: var(--muted); font-size: 13px; white-space: nowrap; }
   .state:hover { color: var(--text); }
   .state i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }

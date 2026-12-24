@@ -1,6 +1,6 @@
 // Live bot state, fed by the backend's "bot" events.
 import { listen } from '@tauri-apps/api/event'
-import { invoke, type Action, type BotEvent, type BotState, type Guild, type Keys, type Message, type NowPlaying, type Outcome, type Person, type Profile, type VoiceView } from './api'
+import { invoke, type Action, type BotEvent, type BotState, type Guild, type Keys, type Message, type NowPlaying, type Outcome, type Person, type Picked, type Profile, type VoiceView } from './api'
 import { names, recentlyLeft, withMessage, withTimeouts, type Left } from './rules'
 import { saved } from './saved.svelte'
 import { attempt, report, toast } from './ui.svelte'
@@ -15,12 +15,21 @@ export const bot = $state({
   channel: '', // open in Messages
   messages: [] as Message[],
   playing: [] as NowPlaying[],
+  files: [] as Picked[], // waiting to go out with the next message
 })
-export const keys = $state<Keys & { ready: boolean }>({ client_id: null, has_bot: false, signed_in: false, ready: false })
+export const keys = $state<Keys & { ready: boolean; failed: boolean }>({ client_id: null, has_bot: false, signed_in: false, ready: false, failed: false })
 
 export const guildList = () => Object.values(bot.guilds).sort((a, b) => a.name.localeCompare(b.name))
-/** The chosen server, or the first one while the choice is missing. */
-export const guild = (): Guild | undefined => bot.guilds[saved.guild] ?? guildList()[0]
+/** The chosen server. Never another one, so nothing can happen in a server that wasn't picked. */
+export const guild = (): Guild | undefined => bot.guilds[saved.guild]
+export async function chooseGuild(id: string) {
+  if (id === saved.guild) return
+  // files picked for one server must not go out in another
+  await attempt('Clearing the attached files', () => invoke('files_clear'))
+  bot.files = []
+  saved.guildName = bot.guilds[id]?.name ?? ''
+  saved.guild = id
+}
 export const people = (): Person[] => bot.voice[guild()?.id ?? '']?.people ?? []
 export const channelName = (id: string) => {
   for (const g of Object.values(bot.guilds)) {
@@ -52,7 +61,10 @@ function onEvent(e: BotEvent) {
       if (back && bot.channel) void catchUp(bot.channel)
       break
     }
-    case 'guild': bot.guilds[e.id] = e; break
+    case 'guild':
+      bot.guilds[e.id] = e
+      if (e.id === saved.guild) saved.guildName = e.name
+      break
     case 'gone':
       delete bot.guilds[e.guild]
       delete bot.voice[e.guild]
@@ -79,7 +91,13 @@ async function catchUp(channel: string) {
 }
 
 export async function loadKeys() {
-  Object.assign(keys, await invoke<Keys>('keys'), { ready: true })
+  keys.failed = false
+  try {
+    Object.assign(keys, await invoke<Keys>('keys'), { ready: true })
+  } catch (e) {
+    keys.failed = true
+    throw e
+  }
 }
 
 export function listenBot(): () => void {
@@ -123,7 +141,7 @@ export async function act(who: Pick<Person, 'id' | 'name' | 'avatar'>[], action:
       const until = action.seconds ? Date.now() + action.seconds * 1000 : null
       saved.timeouts = withTimeouts(saved.timeouts, g.id, who.filter((p) => out.done.includes(p.id)), until, Date.now())
     }
-    if (out.done.length) report(`${DONE[action.do](action)} ${names(out.done.map(name))}`)
+    if (out.done.length) report(`${DONE[action.do](action)} ${names(out.done.map(name))} in ${g.name}`)
     for (const f of out.failed.slice(0, 2)) report(`${name(f.id)}: ${f.error}`, false)
     if (out.failed.length > 2) report(`${out.failed.length - 2} more failed the same way`, false)
   })

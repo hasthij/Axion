@@ -21,7 +21,7 @@ export type Message = {
 export type NowPlaying = { id: number; key: string; name: string }
 export type Sound = { sound_id: string; name: string; volume: number; emoji_name: string | null; available: boolean }
 export type OwnSound = { id: string; name: string }
-export type Picked = { name: string; size: number }
+export type Picked = { id: number; name: string; size: number }
 export type Embed = { title: string; description: string; url: string; image: string; footer: string; color: number | null }
 export type Action =
   | { do: 'disconnect' }
@@ -29,7 +29,6 @@ export type Action =
   | { do: 'mute' | 'deafen'; on: boolean }
   | { do: 'timeout'; seconds: number }
 export type Outcome = { done: string[]; failed: { id: string; error: string }[] }
-export type StreamCheck = 'allowed' | 'refused' | 'silent'
 export type Keys = { client_id: string | null; has_bot: boolean; signed_in: boolean }
 
 export type BotEvent =

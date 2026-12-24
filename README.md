@@ -11,7 +11,6 @@ A small Windows app that runs your own Discord bot and puts your server on one d
 | **Voice** | See everyone in voice. Disconnect, move, server mute, server deafen or time out one person, a selection or a whole channel. Ask someone to reconnect with a message that tags them. |
 | **Messages** | Read the last 50 messages of a channel. Send text, embeds, files and replies. Edit or delete the bot's own messages. Save templates. |
 | **Sounds** | Play your server's soundboard and your own audio files in voice. The bot joins on the first click, and leaves when the channel is empty or Axion closes. |
-| **Streams** | See who is live, and test whether Discord lets a bot watch. |
 | **Mixer** | Set your own volume for each person, or let Auto Mix even them out. Needs the Discord app open. |
 | **Settings** | Bot token, keys, themes, updates and an action log. |
 

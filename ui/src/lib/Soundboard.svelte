@@ -65,7 +65,7 @@
     const ok = await attempt(`Playing ${t.name}`, () =>
       t.own ? invoke('play_own', { ...base, id: t.key }) : invoke('play_discord', { ...base, sound: t.key, gain: t.gain }),
     )
-    if (ok) record(`Played ${t.name} in ${channelName(channel)}`)
+    if (ok) record(`Played ${t.name} in ${channelName(channel)}, ${g.name}`)
     starting = ''
   }
   function star(key: string) {
@@ -105,6 +105,7 @@
   </div>
   <p class="note" role="status">
     {#if lacks.length}The bot needs the {lacks.join(' and ')} permission in {channelName(channel)}.
+    {:else if place && place.guild !== g.id}In {channelName(place.bot_channel!)} on {bot.guilds[place.guild]?.name ?? 'another server'}. Playing here moves it.
     {:else if place}In {channelName(place.bot_channel!)}. It leaves when the channel is empty or Axion closes.
     {:else}The bot joins when you click a sound.{/if}
   </p>

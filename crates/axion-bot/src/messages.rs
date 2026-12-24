@@ -62,7 +62,22 @@ fn text(v: &Value) -> Option<String> {
     v.as_str().filter(|s| !s.is_empty()).map(str::to_owned)
 }
 
-/// Replaces `<@1>`, `<@&1>`, `<#1>` and `<:name:1>` with readable names.
+/// Stands before every symbol of an inserted name, so the window never reads a name as formatting.
+/// A private-use character: nothing else gives it a meaning. `markdown.ts` knows it too.
+const LITERAL: char = '\u{E000}';
+
+fn literal(name: &str) -> String {
+    let mut out = String::with_capacity(name.len() * 2);
+    for c in name.chars() {
+        if c.is_ascii_punctuation() {
+            out.push(LITERAL);
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// Replaces `<@1>`, `<@&1>`, `<#1>` and `<:name:1>` with readable names, marked with [`LITERAL`].
 fn readable(content: &str, mentions: &Value, cache: &Cache) -> String {
     let user = |id: Id| {
         let mut people = mentions.as_array().into_iter().flatten().filter_map(user_face);
@@ -88,7 +103,7 @@ fn readable(content: &str, mentions: &Value, cache: &Cache) -> String {
         rest = &rest[start..];
         match rest.find('>').and_then(|end| Some((end, name(&rest[1..end])?))) {
             Some((end, n)) => {
-                out.push_str(&n);
+                out.push_str(&literal(&n));
                 rest = &rest[end + 1..];
             }
             None => {
@@ -107,7 +122,7 @@ pub fn view(m: &Value, me: Id, cache: &Cache) -> Option<MessageView> {
     let reply = user_face(&m["referenced_message"]["author"]).map(|(_, author, ..)| {
         let r = &m["referenced_message"];
         let t = readable(r["content"].as_str().unwrap_or_default(), &r["mentions"], cache);
-        Reply { author, text: t.chars().take(PREVIEW).collect() }
+        Reply { author, text: t.chars().filter(|c| *c != LITERAL).take(PREVIEW).collect() }
     });
     let files = m["attachments"].as_array().into_iter().flatten().filter_map(|a| {
         Some(File {
@@ -238,9 +253,15 @@ mod tests {
     use crate::cache::tests::{id, sample};
 
     #[test]
+    fn symbols_in_names_are_marked() {
+        assert_eq!(literal("[a](https://b.c)"), "~[a~]~(https~:~/~/b~.c~)".replace('~', &LITERAL.to_string()));
+        assert_eq!(literal("Zoë 猫"), "Zoë 猫");
+    }
+
+    #[test]
     fn mentions_become_names() {
         let mentions = json!([{ "id": "7", "username": "ann", "global_name": "Ann" }]);
-        let show = |s: &str| readable(s, &mentions, &sample());
+        let show = |s: &str| readable(s, &mentions, &sample()).replace(LITERAL, "");
         assert_eq!(show("hi <@7> and <@!7>, see <#11>"), "hi @Ann and @Ann, see #rules");
         assert_eq!(show("<@&5> <:wave:123> <a:spin:4>"), "@Axion :wave: :spin:");
         // unknown or unfinished tags stay as typed

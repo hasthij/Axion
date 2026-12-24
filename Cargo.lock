@@ -273,12 +273,13 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
 name = "axion-app"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "axion-auth",
  "axion-bot",
  "axion-discord",
+ "percent-encoding",
  "serde",
  "serde_json",
  "tauri",
@@ -293,7 +294,7 @@ dependencies = [
 
 [[package]]
 name = "axion-audio"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "sysinfo",
  "wasapi",
@@ -301,7 +302,7 @@ dependencies = [
 
 [[package]]
 name = "axion-auth"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "keyring",
@@ -313,7 +314,7 @@ dependencies = [
 
 [[package]]
 name = "axion-bot"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -330,7 +331,7 @@ dependencies = [
 
 [[package]]
 name = "axion-cli"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "axion-auth",
@@ -341,7 +342,7 @@ dependencies = [
 
 [[package]]
 name = "axion-discord"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "axion-audio",
@@ -355,7 +356,7 @@ dependencies = [
 
 [[package]]
 name = "axion-ipc"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "bytes",
  "futures",
@@ -367,7 +368,7 @@ dependencies = [
 
 [[package]]
 name = "axion-rpc"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "axion-ipc",
  "futures",

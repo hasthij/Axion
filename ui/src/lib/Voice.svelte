@@ -50,7 +50,7 @@
   const count = (n: number) => (n === 1 ? '1 person' : `${n} people`)
   async function group(who: Person[], action: Action, title: string, yes: string) {
     const list = names(who.map((p) => p.name), 6)
-    if (!who.length || !(await confirm({ title, body: list, yes, danger: action.do === 'disconnect' }))) return
+    if (!who.length || !(await confirm({ title, body: `${list}. This happens in ${g.name}.`, yes, danger: action.do === 'disconnect' }))) return
     await act(who, action)
     picked.clear()
   }

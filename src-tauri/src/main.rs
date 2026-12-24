@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod bot;
+mod files;
 mod update;
 
 use axion_auth::Config;
@@ -234,6 +235,7 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppState::default())
         .manage(BotState::default())
+        .manage(files::Files::default())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![MINIMIZED])))
         .setup(|app| {
             use tauri::{
@@ -267,9 +269,13 @@ fn main() {
         })
         .on_window_event(|w, e| {
             // close button hides to tray; Quit in the tray menu exits
-            if let tauri::WindowEvent::CloseRequested { api, .. } = e {
-                api.prevent_close();
-                let _ = w.hide();
+            match e {
+                tauri::WindowEvent::CloseRequested { api, .. } => {
+                    api.prevent_close();
+                    let _ = w.hide();
+                }
+                tauri::WindowEvent::DragDrop(drag) => files::on_drag(w, drag),
+                _ => {}
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -296,9 +302,13 @@ fn main() {
             bot::bot_send,
             bot::bot_edit,
             bot::bot_delete,
-            bot::files_pick,
-            bot::files_drop,
-            bot::files_list,
+            files::files_pick,
+            files::files_take_drop,
+            files::files_paste,
+            files::files_read,
+            files::files_remove,
+            files::files_clear,
+            files::files_list,
             bot::bot_sounds,
             bot::sounds_list,
             bot::sounds_add,
@@ -309,7 +319,6 @@ fn main() {
             bot::bot_leave,
             bot::sounds_stop,
             bot::sounds_volume,
-            bot::stream_check,
             update::update_check,
             update::update_install,
         ])

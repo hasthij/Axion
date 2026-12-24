@@ -9,7 +9,6 @@ mod id;
 mod messages;
 mod rest;
 mod sounds;
-mod stream;
 mod voice;
 
 pub use cache::{perm, GuildView, VoiceView};
@@ -17,7 +16,6 @@ pub use id::Id;
 pub use messages::{Draft, Embed, MessageView};
 pub use rest::{Sound, Upload};
 pub use sounds::{Library, OwnSound, EXTENSIONS};
-pub use stream::StreamCheck;
 pub use voice::{Clip, NowPlaying};
 
 use anyhow::{bail, Context, Result};
@@ -32,7 +30,6 @@ use std::{
     sync::{Arc, Mutex, PoisonError, RwLock},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use stream::Watcher;
 use tokio::{task::JoinHandle, time};
 use twilight_gateway::{CloseFrame, ConfigBuilder, Intents, Message, MessageSender, Shard, ShardId};
 use twilight_model::util::Timestamp;
@@ -128,7 +125,6 @@ struct Live {
     open: Mutex<Option<Id>>,
     defaults: tokio::sync::OnceCell<Vec<Sound>>,
     fetched: Mutex<VecDeque<(Id, Arc<[u8]>)>>,
-    watcher: Watcher,
 }
 
 type Slot = Arc<Mutex<Option<Arc<Live>>>>;
@@ -355,25 +351,6 @@ impl Bot {
         self.live()?.voice.set_volume(volume);
         Ok(())
     }
-
-    /// Asks Discord to let the bot watch someone's stream and reports what it says.
-    pub async fn check_stream(&self, guild: Id, user: Id) -> Result<StreamCheck> {
-        let live = self.live()?;
-        let channel = live.cache().person_channel(guild, user).context("They left voice.")?;
-        let before = live.cache().bot_channels().first().copied();
-        live.voice.join(guild, channel).await?;
-        let result = live.watcher.check(&live.sender, guild, channel, user).await;
-        let back = match before {
-            Some(place) if place == (guild, channel) => true,
-            Some((g, c)) => live.voice.join(g, c).await.is_ok(),
-            None => false,
-        };
-        // nothing to go back to, or everyone there has left meanwhile
-        if !back {
-            live.voice.leave().await;
-        }
-        result
-    }
 }
 
 impl Live {
@@ -458,7 +435,6 @@ impl Live {
                     self.voice.on_server(Id::deserialize(&d["guild_id"])?, endpoint.into(), token.into()).await;
                 }
             }
-            _ if name.starts_with("STREAM_") => self.watcher.on_event(name, d),
             _ => {}
         }
         let change = self.cache_mut().apply(name, d)?;
@@ -488,7 +464,7 @@ struct Envelope<'a> {
 
 /// Events worth parsing. Everything else is dropped unread.
 fn wanted(name: &str) -> bool {
-    const PREFIXES: [&str; 8] = ["GUILD_ROLE_", "CHANNEL_", "MESSAGE_", "VOICE_", "STREAM_", "READY", "RESUMED", "GUILD_MEMBER_UPDATE"];
+    const PREFIXES: [&str; 7] = ["GUILD_ROLE_", "CHANNEL_", "MESSAGE_", "VOICE_", "READY", "RESUMED", "GUILD_MEMBER_UPDATE"];
     matches!(name, "GUILD_CREATE" | "GUILD_UPDATE" | "GUILD_DELETE") || PREFIXES.iter().any(|p| name.starts_with(p))
 }
 
@@ -534,7 +510,6 @@ async fn run(token: &str, slot: &Slot, emit: &Emit) -> Result<()> {
         open: Mutex::default(),
         defaults: Default::default(),
         fetched: Mutex::default(),
-        watcher: Watcher::default(),
     });
     *lock(slot) = Some(live.clone());
 
@@ -565,7 +540,6 @@ async fn run(token: &str, slot: &Slot, emit: &Emit) -> Result<()> {
             Some(Ok(Message::Close(_))) if lock(slot).is_none() => return Ok(()),
             Some(Ok(Message::Close(frame))) => {
                 closed = frame.map(|f| f.code);
-                live.watcher.on_close(closed);
                 emit(Event::Status { state: State::Connecting, error: None, profile: Some(live.profile.clone()) });
                 continue;
             }
@@ -618,8 +592,8 @@ mod tests {
 
     #[test]
     fn only_useful_events_are_parsed() {
-        assert!(wanted("VOICE_STATE_UPDATE") && wanted("GUILD_CREATE") && wanted("STREAM_CREATE"));
-        assert!(!wanted("PRESENCE_UPDATE") && !wanted("TYPING_START") && !wanted("INTERACTION_CREATE"));
+        assert!(wanted("VOICE_STATE_UPDATE") && wanted("GUILD_CREATE"));
+        assert!(!wanted("PRESENCE_UPDATE") && !wanted("TYPING_START") && !wanted("INTERACTION_CREATE") && !wanted("STREAM_CREATE"));
     }
 
     #[test]

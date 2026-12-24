@@ -1,40 +1,17 @@
-//! Commands for the bot tabs. The bot token and file paths never reach the window.
+//! Commands for the bot tabs. The bot token never reaches the window.
 
-use crate::text;
-use axion_bot::{Action, Bot, Clip, Draft, Emit, Event, Id, Library, MessageView, Outcome, OwnSound, Profile, Sounds, StreamCheck, Upload, EXTENSIONS};
-use serde::Serialize;
-use std::{
-    path::PathBuf,
-    sync::{Arc, Mutex, PoisonError},
-};
+use crate::{files::Files, text};
+use axion_bot::{Action, Bot, Clip, Draft, Emit, Event, Id, Library, MessageView, Outcome, OwnSound, Profile, Sounds, EXTENSIONS};
+use std::{path::PathBuf, sync::Arc};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use tauri_plugin_dialog::{DialogExt, FileDialogBuilder, FilePath};
 use tokio::sync::oneshot;
 
-/// Discord's limits for one message from a bot.
-const MAX_FILES: usize = 10;
-const MAX_BYTES: u64 = 10 * 1024 * 1024;
-
-type Reply<T> = Result<T, String>;
+pub type Reply<T> = Result<T, String>;
 
 #[derive(Default)]
 pub struct BotState {
     bot: tokio::sync::Mutex<Option<Arc<Bot>>>,
-    /// Files picked for the next message.
-    files: Mutex<Vec<Picked>>,
-}
-
-#[derive(Clone)]
-struct Picked {
-    path: PathBuf,
-    name: String,
-    size: u64,
-}
-
-#[derive(Serialize)]
-pub struct FileView {
-    name: String,
-    size: u64,
 }
 
 impl BotState {
@@ -48,14 +25,6 @@ impl BotState {
         if let Some(b) = slot.take() {
             b.stop().await;
         }
-    }
-
-    fn picked(&self) -> std::sync::MutexGuard<'_, Vec<Picked>> {
-        self.files.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    fn file_views(&self) -> Vec<FileView> {
-        self.picked().iter().map(|p| FileView { name: p.name.clone(), size: p.size }).collect()
     }
 }
 
@@ -135,22 +104,17 @@ pub async fn bot_open(state: State<'_, BotState>, channel: Option<Id>) -> Reply<
     state.get().await?.open(channel).await.map_err(text)
 }
 
-/// Sends a message along with any picked files.
+/// Sends a message along with the waiting files listed in `attached`.
 #[tauri::command]
-pub async fn bot_send(state: State<'_, BotState>, channel: Id, draft: Draft) -> Reply<()> {
+pub async fn bot_send(state: State<'_, BotState>, files: State<'_, Files>, channel: Id, draft: Draft, attached: Vec<u32>) -> Reply<()> {
     let bot = state.get().await?;
-    let picked = state.picked().clone();
-    let mut files = Vec::with_capacity(picked.len());
-    for p in picked {
-        let bytes = tokio::fs::read(&p.path).await.map_err(|e| format!("{}: {e}", p.name))?;
-        files.push(Upload { name: p.name, bytes });
+    let uploads = files.take(&attached).await?;
+    let sent = bot.send(channel, &draft, &uploads).await.map_err(text);
+    match sent {
+        Ok(_) => files.remove(&attached),
+        Err(_) => files.put_back(&attached),
     }
-    if files.iter().map(|f| f.bytes.len() as u64).sum::<u64>() > MAX_BYTES {
-        return Err(TOO_BIG.into());
-    }
-    bot.send(channel, &draft, &files).await.map_err(text)?;
-    state.picked().clear();
-    Ok(())
+    sent.map(drop)
 }
 
 #[tauri::command]
@@ -163,9 +127,7 @@ pub async fn bot_delete(state: State<'_, BotState>, channel: Id, message: Id) ->
     state.get().await?.delete(channel, message).await.map_err(text)
 }
 
-const TOO_BIG: &str = "Those files add up to more than 10 MB.";
-
-async fn pick(window: &WebviewWindow, set_up: impl FnOnce(FileDialogBuilder<tauri::Wry>) -> FileDialogBuilder<tauri::Wry>) -> Reply<Vec<PathBuf>> {
+pub async fn pick(window: &WebviewWindow, set_up: impl FnOnce(FileDialogBuilder<tauri::Wry>) -> FileDialogBuilder<tauri::Wry>) -> Reply<Vec<PathBuf>> {
     let (tx, rx) = oneshot::channel();
     set_up(window.dialog().file().set_parent(window)).pick_files(move |paths: Option<Vec<FilePath>>| {
         // the receiver only goes away with the app
@@ -173,43 +135,6 @@ async fn pick(window: &WebviewWindow, set_up: impl FnOnce(FileDialogBuilder<taur
     });
     let paths = rx.await.map_err(|e| e.to_string())?;
     paths.into_iter().map(|p| p.into_path().map_err(|e| e.to_string())).collect()
-}
-
-/// Adds files to the next message.
-#[tauri::command]
-pub async fn files_pick(window: WebviewWindow, state: State<'_, BotState>) -> Reply<Vec<FileView>> {
-    let paths = pick(&window, |d| d.set_title("Attach files")).await?;
-    let mut all = state.picked().clone();
-    for path in paths {
-        let size = tokio::fs::metadata(&path).await.map_err(|e| e.to_string())?.len();
-        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).ok_or("that isn't a file")?;
-        all.push(Picked { path, name, size });
-    }
-    if all.len() > MAX_FILES {
-        return Err(format!("A message can have {MAX_FILES} files at most."));
-    }
-    if all.iter().map(|p| p.size).sum::<u64>() > MAX_BYTES {
-        return Err(TOO_BIG.into());
-    }
-    *state.picked() = all;
-    Ok(state.file_views())
-}
-
-/// Takes one file off the next message.
-#[tauri::command]
-pub fn files_drop(state: State<'_, BotState>, index: usize) -> Vec<FileView> {
-    {
-        let mut files = state.picked();
-        if index < files.len() {
-            files.remove(index);
-        }
-    }
-    state.file_views()
-}
-
-#[tauri::command]
-pub fn files_list(state: State<'_, BotState>) -> Vec<FileView> {
-    state.file_views()
 }
 
 #[tauri::command]
@@ -269,9 +194,4 @@ pub async fn sounds_stop(state: State<'_, BotState>) -> Reply<()> {
 #[tauri::command]
 pub async fn sounds_volume(state: State<'_, BotState>, volume: f32) -> Reply<()> {
     state.get().await?.set_volume(volume).map_err(text)
-}
-
-#[tauri::command]
-pub async fn stream_check(state: State<'_, BotState>, guild: Id, user: Id) -> Reply<StreamCheck> {
-    state.get().await?.check_stream(guild, user).await.map_err(text)
 }

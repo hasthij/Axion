@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Message, Person } from './api'
-import { byCategory, fileSize, linkify, MAX_MESSAGES, names, recentlyLeft, timedOut, withMessage, withTimeouts } from './rules'
+import { byCategory, fileSize, initials, isPicture, MAX_MESSAGES, names, recentlyLeft, timedOut, withMessage, withTimeouts } from './rules'
 
 const msg = (id: number, text = '') => ({ id: String(id), text }) as Message
 const person = (id: string, more: Partial<Person> = {}) => ({ id, name: id, avatar: '', channel: 'c', bot: false, timeout_until: null, ...more }) as Person
@@ -53,16 +53,17 @@ describe('withTimeouts', () => {
   })
 })
 
-describe('linkify', () => {
-  it('finds https links and leaves trailing punctuation out', () => {
-    expect(linkify('see https://a.b/c?d=1.')).toEqual([
-      { text: 'see ', url: false },
-      { text: 'https://a.b/c?d=1', url: true },
-      { text: '.', url: false },
-    ])
+describe('initials', () => {
+  it('takes two letters at most', () => {
+    expect(initials('the night  owls')).toBe('TN')
+    expect(initials('🎮 games')).toBe('🎮G')
+    expect(initials('')).toBe('')
   })
-  it('never links other schemes', () => {
-    expect(linkify('javascript:alert(1) file:///c:/x http://x.y').some((p) => p.url)).toBe(false)
+})
+
+describe('isPicture', () => {
+  it('goes by the ending', () => {
+    expect(['a.PNG', 'b.jpeg', 'c.png.zip', 'd.svg', 'png'].map(isPicture)).toEqual([true, true, false, false, false])
   })
 })
 

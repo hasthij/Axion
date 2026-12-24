@@ -456,10 +456,6 @@ impl Cache {
         Some(self.guilds.get(&guild)?.voice.get(&self.me)?.channel)
     }
 
-    pub fn person_channel(&self, guild: Id, user: Id) -> Option<Id> {
-        Some(self.guilds.get(&guild)?.voice.get(&user)?.channel)
-    }
-
     /// People in a channel, not counting bots.
     pub fn humans(&self, guild: Id, channel: Id) -> usize {
         let people = self.guilds.get(&guild).map(|g| g.voice.values());
@@ -597,7 +593,7 @@ pub(crate) mod tests {
         assert_eq!(c.voice_view(id(1)).unwrap().people[0].name, "Ann");
         // a state without `member` keeps the known name
         assert_eq!(c.apply("VOICE_STATE_UPDATE", &voice("7", Some("21"))).unwrap(), Change::Voice(id(1)));
-        assert_eq!(c.person_channel(id(1), id(7)), Some(id(21)));
+        assert_eq!(c.voice_view(id(1)).unwrap().people[0].channel, id(21));
         c.apply("VOICE_STATE_UPDATE", &voice("7", None)).unwrap();
         assert!(c.voice_view(id(1)).unwrap().people.is_empty());
     }

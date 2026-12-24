@@ -11,6 +11,7 @@
   const PORTAL = 'https://discord.com/developers/applications'
   const REDIRECT = 'http://localhost:47831'
 
+  const secured = $derived(!!bot.profile && !bot.profile.public && bot.profile.can_read)
   const added = $derived(bot.state === 'online' && guildList().length > 0)
   const finish = () => { saved.setupDone = true; ui.setup = false }
   const go = (url: string) => attempt('Opening the page', () => openUrl(url))
@@ -27,19 +28,20 @@
   </header>
 
   <ol>
-    <li class="card">
-      <h2>Create the application</h2>
+    <li class="card" class:done={keys.has_bot}>
+      <h2>Create the application {#if keys.has_bot}<span class="ok"><Icon name="check" size={16} /> Done</span>{/if}</h2>
       <p>Open the Developer Portal, sign in, press <b>New Application</b> and name it.</p>
       <button class="btn" onclick={() => go(PORTAL)}><Icon name="link" size={15} /> Open the Developer Portal</button>
     </li>
-    <li class="card">
-      <h2>Keep the bot private</h2>
+    <li class="card" class:done={secured}>
+      <h2>Keep the bot private {#if secured}<span class="ok"><Icon name="check" size={16} /> Done</span>{/if}</h2>
       <p>On <b>Installation</b>, set the install link to <b>None</b> and save. Then on <b>Bot</b>, turn <b>Public Bot</b> off, so nobody else can add your bot.</p>
       <p>On the same page, turn <b>Message Content Intent</b> on, so Axion can show chats. Save.</p>
     </li>
     <li class="card" class:done={keys.has_bot}>
       <h2>Copy the bot token {#if keys.has_bot}<span class="ok"><Icon name="check" size={16} /> Saved</span>{/if}</h2>
-      <p>On <b>Bot</b>, press <b>Reset Token</b> and paste the token here. It gives full control of the bot, so never share it.</p>
+      {#if keys.has_bot}<p>The token is already on this PC. You only need a new one if you reset it on Discord.</p>
+      {:else}<p>On <b>Bot</b>, press <b>Reset Token</b> and paste the token here. It gives full control of the bot, so never share it.</p>{/if}
       <BotKey />
     </li>
     <li class="card" class:done={added}>
@@ -51,7 +53,8 @@
       <h2>Mixer, optional {#if keys.client_id}<span class="ok"><Icon name="check" size={16} /> Saved</span>{/if}</h2>
       <p>The Mixer sets your own volume for each person through the Discord app. On <b>OAuth2</b>, add this redirect and save:</p>
       <div class="row url"><code>{REDIRECT}</code><button class="btn" onclick={copy}><Icon name="copy" size={15} /> Copy</button></div>
-      <p>Then copy the <b>Client ID</b>, press <b>Reset Secret</b>, and paste both here.</p>
+      {#if keys.client_id}<p>The client ID and secret are already on this PC.</p>
+      {:else}<p>Then copy the <b>Client ID</b>, press <b>Reset Secret</b>, and paste both here.</p>{/if}
       <AppKeys />
     </li>
   </ol>

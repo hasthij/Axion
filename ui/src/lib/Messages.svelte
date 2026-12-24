@@ -1,13 +1,19 @@
 <script lang="ts">
+  import { listen } from '@tauri-apps/api/event'
   import { onMount, tick, untrack } from 'svelte'
   import { invoke, openUrl, type Embed, type Message, type Picked } from './api'
   import { bot, guild } from './bot.svelte'
+  import FormatBar, { formatKey } from './FormatBar.svelte'
   import Icon from './Icon.svelte'
-  import { byCategory, fileSize, linkify, MAX_MESSAGES } from './rules'
+  import { plain } from './markdown'
+  import Markdown from './Markdown.svelte'
+  import { byCategory, fileSize, isPicture, MAX_MESSAGES } from './rules'
   import { record, saved } from './saved.svelte'
+  import Thumb from './Thumb.svelte'
   import { attempt, confirm, toast } from './ui.svelte'
 
   const MAX_TEXT = 2000
+  const MAX_FILE = 10 * 1024 * 1024
   const NEAR_BOTTOM = 80
   const DEFAULT_COLOR = '#60cdff'
   const noEmbed = (): Embed => ({ title: '', description: '', url: '', image: '', footer: '', color: null })
@@ -19,35 +25,56 @@
   let pingAll = $state(false)
   let replyTo = $state<Message | null>(null)
   let editing = $state<Message | null>(null)
-  let files = $state<Picked[]>([])
   let busy = $state(false)
   let loading = $state(false)
   let problem = $state('')
   let list = $state<HTMLElement>()
   let box = $state<HTMLTextAreaElement>()
+  let about = $state<HTMLTextAreaElement>() // the embed's description
+  let inAbout = $state(false) // which of the two the formatting works on
+  let dragging = $state(false)
 
   const g = $derived(guild()!)
-  const groups = $derived(byCategory(g.channels.filter((c) => !c.missing.includes('View Channels'))))
-  const channel = $derived(g.channels.find((c) => c.id === saved.textChannel[g.id]) ?? g.channels.find((c) => !c.voice && !c.missing.includes('View Channels')))
+  const visible = $derived(g.channels.filter((c) => !c.missing.includes('View Channels')))
+  const groups = $derived(byCategory(visible))
+  const channel = $derived(visible.find((c) => c.id === saved.textChannel[g.id]))
   const canSend = $derived(channel && !channel.missing.includes('Send Messages'))
   const length = $derived([...text].length)
-  const empty = $derived(!text.trim() && !files.length && !(embedOn && (embed.title.trim() || embed.description.trim() || embed.image.trim())))
+  const empty = $derived(!text.trim() && !bot.files.length && !(embedOn && (embed.title.trim() || embed.description.trim() || embed.image.trim())))
 
   onMount(() => {
-    invoke<Picked[]>('files_list').then((f) => (files = f)).catch((e) => toast(String(e), false))
+    void listFiles()
+    const un = listen<'enter' | 'drop' | 'leave'>('drag', (e) => {
+      dragging = e.payload === 'enter'
+      if (e.payload === 'drop') void takeDrop()
+    })
+    un.catch((e) => toast(String(e), false))
     return () => {
+      un.then((stop) => stop(), () => {})
+      // on a server switch the next tab may have opened its channel already
+      if (bot.channel !== opened) return
       bot.channel = ''
       bot.messages = []
-      // fails only when the bot is already off, which closes the channel too
-      invoke('bot_open', { channel: null }).catch(() => {})
+      void tick().then(() => {
+        // fails only when the bot is already off, which closes the channel too
+        if (!bot.channel) invoke('bot_open', { channel: null }).catch(() => {})
+      })
     }
   })
 
+  let opened = ''
   const id = $derived(channel?.id)
-  $effect(() => { if (id) void open(id) })
+  $effect(() => {
+    if (id) return void open(id)
+    loading = false
+    problem = ''
+    // start somewhere, but never move a message being written to a channel that wasn't picked
+    const first = visible.find((c) => !c.voice)
+    if (!opened && first) saved.textChannel[g.id] = first.id
+  })
 
   async function open(target: string) {
-    bot.channel = target
+    bot.channel = opened = target
     bot.messages = []
     // an edit belongs to the channel it was started in; a new message can be carried over
     if (untrack(() => editing)) text = ''
@@ -77,11 +104,16 @@
     if (!channel || empty || busy || length > MAX_TEXT) return
     busy = true
     const target = channel
-    const ok = editing
-      ? await attempt('Editing', () => invoke('bot_edit', { channel: target.id, message: editing!.id, content: text }))
+    const place = `${target.name}, ${g.name}`
+    // all of this can change before the message is out
+    const edit = editing
+    const sent = { text, reply: replyTo?.id }
+    const ok = edit
+      ? await attempt('Editing', () => invoke('bot_edit', { channel: target.id, message: edit.id, content: text }))
       : await attempt('Sending', () =>
           invoke('bot_send', {
             channel: target.id,
+            attached: bot.files.map((f) => f.id),
             draft: {
               content: text,
               embed: embedOn ? { ...embed, color: parseInt(color.slice(1), 16) } : null,
@@ -90,27 +122,33 @@
             },
           }),
         )
+    if (!edit) await listFiles()
     if (ok) {
-      record(`${editing ? 'Edited a message' : 'Sent a message'} in ${target.name}`)
-      reset()
+      record(`${edit ? 'Edited a message' : 'Sent a message'} in ${place}`)
+      reset(edit, sent)
     }
     busy = false
     await tick()
     box?.focus()
   }
 
-  function reset() {
-    if (!editing) {
-      files = []
+  const listFiles = () => attempt('Listing the files', async () => (bot.files = await invoke<Picked[]>('files_list')))
+
+  /** Clears what went out, and keeps what was started since. */
+  function reset(edit: Message | null, sent: { text: string; reply?: string }) {
+    if (!edit) {
       embed = noEmbed()
       embedOn = false
       pingAll = false
+      if (replyTo?.id === sent.reply) replyTo = null
     }
-    text = ''
-    replyTo = editing = null
+    if (editing?.id !== edit?.id) return
+    if (text === sent.text || edit) text = ''
+    editing = null
   }
 
-  function onKey(e: KeyboardEvent) {
+  function onKey(e: KeyboardEvent & { currentTarget: HTMLTextAreaElement }) {
+    if (formatKey(e)) return
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault()
       void send()
@@ -127,12 +165,33 @@
     box?.focus()
   }
   async function remove(m: Message) {
-    if (!(await confirm({ title: 'Delete this message?', body: m.text.slice(0, 200) || 'It will be gone for everyone.', yes: 'Delete', danger: true }))) return
+    if (!(await confirm({ title: 'Delete this message?', body: plain(m.text).slice(0, 200) || 'It will be gone for everyone.', yes: 'Delete', danger: true }))) return
     const ok = await attempt('Deleting', () => invoke('bot_delete', { channel: m.channel, message: m.id }))
     if (ok) record(`Deleted a message in ${channel?.name}`)
   }
-  const attach = () => attempt('Attaching', async () => (files = await invoke<Picked[]>('files_pick')))
-  const detach = (index: number) => attempt('Removing the file', async () => (files = await invoke<Picked[]>('files_drop', { index })))
+  const attach = () => attempt('Attaching', async () => (bot.files = await invoke<Picked[]>('files_pick')))
+  const detach = (id: number) => attempt('Removing the file', async () => (bot.files = await invoke<Picked[]>('files_remove', { id })))
+  async function takeDrop() {
+    if (!canSend || editing) return toast(editing ? 'Finish your edit first, then drop the files.' : 'The bot may not send files here.', false)
+    await attempt('Attaching', async () => (bot.files = await invoke<Picked[]>('files_take_drop')))
+    box?.focus()
+  }
+  function onPaste(e: ClipboardEvent) {
+    const data = e.clipboardData
+    // text copied from a document can carry a picture of itself along
+    if (editing || !data?.files.length || data.types.includes('text/plain')) return
+    e.preventDefault()
+    void pasteFiles([...data.files])
+  }
+  const pasteFiles = (list: File[]) => attempt('Pasting', async () => {
+    const server = saved.guild
+    for (const f of list) {
+      if (f.size > MAX_FILE) throw `${f.name} is bigger than 10 MB.`
+      const bytes = new Uint8Array(await f.arrayBuffer())
+      if (saved.guild !== server) return
+      bot.files = await invoke<Picked[]>('files_paste', bytes, { headers: { name: encodeURIComponent(f.name) } })
+    }
+  })
   const open_ = (url: string) => attempt('Opening the link', () => openUrl(url))
 
   function saveTemplate() {
@@ -145,11 +204,14 @@
   const hex = (n: number | null) => (n === null ? 'var(--surface-2)' : `#${n.toString(16).padStart(6, '0')}`)
 </script>
 
-{#snippet rich(t: string)}
-  {#each linkify(t) as part}{#if part.url}<button class="lnk" onclick={() => open_(part.text)}>{part.text}</button>{:else}{part.text}{/if}{/each}
-{/snippet}
-
 <div class="split">
+  {#if dragging}
+    <div class="drop" class:no={!canSend || editing}>
+      <Icon name="attach" size={32} />
+      <b>{editing ? 'Finish your edit first' : canSend ? `Drop to attach to ${channel?.name}` : 'The bot may not send files here'}</b>
+      <span>{g.name}</span>
+    </div>
+  {/if}
   <nav aria-label="Channels">
     {#each groups as cat (cat.name)}
       {#if cat.name}<h3>{cat.name}</h3>{/if}
@@ -178,7 +240,7 @@
       {:else if problem}
         <p class="blank err" role="alert">{problem}</p>
       {:else if !channel}
-        <p class="blank">The bot can't see any channels here.</p>
+        <p class="blank">{visible.length ? 'Pick a channel to read and write in.' : "The bot can't see any channels here."}</p>
       {:else}
         {#each bot.messages as m (m.id)}
           <article class:target={m.id === replyTo?.id || m.id === editing?.id}>
@@ -186,11 +248,11 @@
             <div class="body">
               {#if m.reply}<p class="re"><Icon name="reply" size={12} /> <b>{m.reply.author}</b> {m.reply.text}</p>{/if}
               <p class="by"><b>{m.author}</b>{#if m.bot}<span>Bot</span>{/if}<time datetime={m.time}>{time(m.time)}</time>{#if m.edited}<span>edited</span>{/if}</p>
-              {#if m.text}<p class="txt">{@render rich(m.text)}</p>{/if}
+              {#if m.text}<Markdown text={m.text} />{/if}
               {#each m.embeds as e}
                 <div class="emb" style="border-left-color:{hex(e.color)}">
                   {#if e.title}<b>{e.title}</b>{/if}
-                  {#if e.description}<p class="txt">{@render rich(e.description)}</p>{/if}
+                  {#if e.description}<Markdown text={e.description} />{/if}
                   {#if e.image}<img src={e.image} alt="" loading="lazy" />{/if}
                   {#if e.footer}<small>{e.footer}</small>{/if}
                 </div>
@@ -228,7 +290,7 @@
         <fieldset>
           <legend>Embed</legend>
           <input class="field" placeholder="Title" aria-label="Embed title" maxlength="256" bind:value={embed.title} />
-          <textarea class="field" rows="3" placeholder="Description" aria-label="Embed description" maxlength="4096" bind:value={embed.description}></textarea>
+          <textarea class="field" rows="3" placeholder="Description" aria-label="Embed description" maxlength="4096" bind:this={about} bind:value={embed.description} onfocus={() => (inAbout = true)} onkeydown={formatKey}></textarea>
           <input class="field" placeholder="Link (https://…)" aria-label="Embed link" bind:value={embed.url} />
           <input class="field" placeholder="Image address (https://…)" aria-label="Embed image address" bind:value={embed.image} />
           <div class="row">
@@ -237,14 +299,15 @@
           </div>
         </fieldset>
       {/if}
-      {#if files.length && !editing}
+      {#if bot.files.length && !editing}
         <ul class="files">
-          {#each files as f, i}
-            <li>{f.name} <span class="muted">{fileSize(f.size)}</span><button type="button" class="btn square" aria-label="Remove {f.name}" onclick={() => detach(i)}><Icon name="close" size={14} /></button></li>
+          {#each bot.files as f (f.id)}
+            <li>{#if isPicture(f.name)}<Thumb id={f.id} />{/if}{f.name} <span class="muted">{fileSize(f.size)}</span><button type="button" class="btn square" aria-label="Remove {f.name}" disabled={busy} onclick={() => detach(f.id)}><Icon name="close" size={14} /></button></li>
           {/each}
         </ul>
       {/if}
-      <textarea class="field" rows="2" aria-label="Message" placeholder={canSend ? `Message ${channel?.name}` : 'The bot may not send messages here'} disabled={!canSend} bind:this={box} bind:value={text} onkeydown={onKey}></textarea>
+      <FormatBar box={inAbout && about ? about : box} disabled={!canSend} />
+      <textarea class="field" rows="2" aria-label="Message" placeholder={canSend ? `Message ${channel?.name} in ${g.name}` : channel ? 'The bot may not send messages here' : 'Pick a channel first'} disabled={!canSend} bind:this={box} bind:value={text} onfocus={() => (inAbout = false)} onkeydown={onKey} onpaste={onPaste}></textarea>
       <div class="tools">
         {#if !editing}
           <button type="button" class="btn square" aria-label="Attach files" title="Attach files" disabled={!canSend} onclick={attach}><Icon name="attach" size={16} /></button>
@@ -266,7 +329,11 @@
 </div>
 
 <style>
-  .split { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 12px; height: 100%; min-height: 0; }
+  .drop { position: absolute; inset: 0; z-index: 3; display: grid; place-content: center; justify-items: center; gap: 6px; padding: 16px; text-align: center; pointer-events: none; color: var(--accent); background: color-mix(in srgb, var(--bg) 88%, transparent); border: 2px dashed var(--accent); border-radius: var(--radius); }
+  .drop.no { color: var(--err); border-color: var(--err); }
+  .drop b { font-size: 18px; color: var(--text); overflow-wrap: anywhere; }
+  .drop span { color: var(--muted); font-size: 14px; }
+  .split { position: relative; display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 12px; height: 100%; min-height: 0; }
   nav { overflow-y: auto; padding-right: 4px; }
   h3 { margin: 12px 8px 4px; font-size: 12px; color: var(--muted); }
   .ch { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 4px 8px; border: 0; background: transparent; color: var(--muted); font-size: 13px; text-align: left; border-radius: var(--radius); overflow-wrap: anywhere; transition: color var(--ease), background var(--ease); }
@@ -286,9 +353,6 @@
   .by b { font-size: 14px; font-weight: 600; color: var(--text); }
   .re { font-size: 12px; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .re :global(svg) { display: inline; vertical-align: -2px; }
-  .txt { font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-  .lnk { display: inline; padding: 0; border: 0; background: none; color: var(--accent); text-align: left; overflow-wrap: anywhere; }
-  .lnk:hover { text-decoration: underline; }
   .emb { display: grid; gap: 4px; padding: 8px 12px; border-left: 3px solid; background: var(--surface); font-size: 14px; max-width: 440px; }
   .emb img, .pic img { display: block; max-width: 100%; max-height: 220px; }
   .emb small { color: var(--muted); }

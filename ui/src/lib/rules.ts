@@ -36,14 +36,6 @@ export function withTimeouts(list: Timeout[], guild: string, who: Pick<Person, '
   return [...added, ...kept]
 }
 
-/** Text split into plain parts and https links. */
-export function linkify(text: string): { text: string; url: boolean }[] {
-  return text
-    .split(/(https:\/\/[^\s<>]+[^\s<>.,;:!?)\]'"])/)
-    .map((t, i) => ({ text: t, url: i % 2 === 1 }))
-    .filter((p) => p.text)
-}
-
 export function fileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
@@ -64,3 +56,9 @@ export const names = (list: string[], max = 3) =>
   list.length <= max ? list.join(', ') : `${list.slice(0, max).join(', ')} and ${list.length - max} more`
 
 export const timedOut = (p: Person, now: number) => p.timeout_until !== null && Date.parse(p.timeout_until) > now
+
+/** Up to two letters for a server without a picture. */
+export const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => [...w][0]).join('').toUpperCase()
+
+/** Whether a file name looks like a picture the window can show. */
+export const isPicture = (name: string) => /\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(name)

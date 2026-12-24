@@ -9,6 +9,7 @@ const defaults = {
   on: true, // start the bot with the app
   setupDone: false,
   guild: '',
+  guildName: '', // shown while the bot isn't in it
   textChannel: {} as Record<string, string>, // last opened, per server
   reconnectText: 'Hey {user}, your voice looks stuck. Please leave and rejoin the voice channel.',
   reconnectChannel: {} as Record<string, string>, // empty = chat of the voice channel they were in

@@ -4,7 +4,7 @@ import { record } from './saved.svelte'
 const SHOWN_MS = 4000
 const ERROR_MS = 8000
 
-export type Tab = 'mixer' | 'voice' | 'messages' | 'sounds' | 'streams' | 'settings'
+export type Tab = 'mixer' | 'voice' | 'messages' | 'sounds' | 'settings'
 export type Toast = { id: number; text: string; ok: boolean }
 export type Question = { title: string; body: string; yes: string; danger?: boolean }
 

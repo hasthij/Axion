@@ -4,7 +4,7 @@
   import AppKeys from './AppKeys.svelte'
   import { bot, guild, keys, loadKeys, turnOff, turnOn } from './bot.svelte'
   import BotKey from './BotKey.svelte'
-  import DesignLab from './DesignLab.svelte'
+  import Look from './Look.svelte'
   import { BUILDS, prefs } from './prefs.svelte'
   import { log, saved } from './saved.svelte'
   import { connect, disconnect, session, signOut } from './session.svelte'
@@ -49,6 +49,26 @@
 </section>
 
 <section class="card">
+  <div class="row">
+    <div><h2>Mixer</h2><p class="note">{session.user ? `Signed in as ${session.user.name}${session.build ? ` on ${BUILDS[session.build]}` : ''}` : 'Not connected to the Discord app'}</p></div>
+    <div class="acts">
+      {#if session.user}<button class="btn" onclick={disconnect}>Disconnect</button>{:else}<button class="btn" disabled={!keys.client_id || session.busy} onclick={connect}>{session.busy ? 'Connecting…' : 'Connect'}</button>{/if}
+      <button class="btn" disabled={!keys.signed_in} onclick={signOut}>Sign out</button>
+    </div>
+  </div>
+  {#if session.error}<p class="err" role="alert">{session.error}</p>{/if}
+  <label>Discord client
+    <select class="field" bind:value={prefs.build} onchange={() => { if (session.user) void connect() }}>
+      {#each Object.entries(BUILDS) as [id, name] (id)}<option value={id}>{name}</option>{/each}
+    </select>
+  </label>
+  <AppKeys />
+  {#if keys.client_id}<div class="acts"><button class="btn danger" onclick={forgetApp}>Remove keys</button></div>{/if}
+</section>
+
+<Look />
+
+<section class="card">
   <h2>Ask to reconnect</h2>
   <label><span>Message. <code>{'{user}'}</code> becomes the tag.</span><textarea class="field" rows="2" maxlength="1500" bind:value={saved.reconnectText}></textarea></label>
   {#if g}
@@ -67,24 +87,6 @@
     <ul>{#each saved.templates as t, i}<li><span>{t}</span><button class="btn" onclick={() => saved.templates.splice(i, 1)}>Remove</button></li>{/each}</ul>
   </section>
 {/if}
-
-<section class="card">
-  <div class="row">
-    <div><h2>Mixer</h2><p class="note">{session.user ? `Signed in as ${session.user.name}${session.build ? ` on ${BUILDS[session.build]}` : ''}` : 'Not connected to the Discord app'}</p></div>
-    <div class="acts">
-      {#if session.user}<button class="btn" onclick={disconnect}>Disconnect</button>{:else}<button class="btn" disabled={!keys.client_id || session.busy} onclick={connect}>{session.busy ? 'Connecting…' : 'Connect'}</button>{/if}
-      <button class="btn" disabled={!keys.signed_in} onclick={signOut}>Sign out</button>
-    </div>
-  </div>
-  {#if session.error}<p class="err" role="alert">{session.error}</p>{/if}
-  <label>Discord client
-    <select class="field" bind:value={prefs.build} onchange={() => { if (session.user) void connect() }}>
-      {#each Object.entries(BUILDS) as [id, name] (id)}<option value={id}>{name}</option>{/each}
-    </select>
-  </label>
-  <AppKeys />
-  {#if keys.client_id}<div class="acts"><button class="btn danger" onclick={forgetApp}>Remove keys</button></div>{/if}
-</section>
 
 <section class="card">
   <div class="row">
@@ -112,8 +114,6 @@
   </div>
   {#if update.error}<p class="err" role="alert">{update.error}</p>{/if}
 </section>
-
-<details class="card"><summary>Look and theme</summary><DesignLab /></details>
 
 <details class="card">
   <summary>Action log ({log.entries.length})</summary>
