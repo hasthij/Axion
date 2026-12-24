@@ -61,6 +61,13 @@ npm run check --prefix ui
 npm test --prefix ui
 cargo clippy --workspace --all-targets
 cargo test --workspace
+node --test scripts/check-keys.test.mjs
+```
+
+Turn on the check that stops a push containing a bot token, a client secret or a signing key:
+
+```sh
+git config core.hooksPath .githooks
 ```
 
 ### Release
@@ -72,6 +79,8 @@ node scripts/release.mjs --notes "What changed" --publish
 ```
 
 This needs the private update key at `~/.tauri/axion.key`, which is not in this repository. A fork must make its own key with `tauri signer generate` and replace `pubkey` and the update address in `src-tauri/tauri.conf.json`.
+
+The script stops before publishing if it finds a key in the git history, the app or the installer.
 
 ## License
 

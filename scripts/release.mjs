@@ -51,6 +51,14 @@ const manifest = {
   },
 }
 writeFileSync(join(out, 'latest.json'), `${JSON.stringify(manifest, null, 2)}\n`)
+run(process.execPath, [
+  join(root, 'scripts/check-keys.mjs'),
+  '--rev',
+  'HEAD',
+  join(root, 'target/release/axion-app.exe'),
+  join(out, name),
+  join(out, 'latest.json'),
+])
 console.log(`Ready in ${out}`)
 
 if (args.includes('--publish')) {
