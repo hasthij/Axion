@@ -1,0 +1,13 @@
+[package]
+name = "axion-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+axion-auth = { path = "../axion-auth" }
+axion-discord = { path = "../axion-discord" }
+tokio = { workspace = true }
+anyhow = { workspace = true }
+dotenvy = { workspace = true }

@@ -1,0 +1,17 @@
+[package]
+name = "axion-discord"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+axion-audio = { path = "../axion-audio" }
+axion-ipc = { path = "../axion-ipc" }
+axion-rpc = { path = "../axion-rpc" }
+axion-auth = { path = "../axion-auth" }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+

@@ -1,0 +1,95 @@
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/500.css';
+@import '@fontsource/chakra-petch/600.css';
+@import '@fontsource/chakra-petch/700.css';
+
+:root {
+  --bg: #0f0f23;
+  --surface: #1e1b4b;
+  --surface-2: #312e81;
+  --text: #e8e8f5;
+  --muted: #a5a3c9;
+  --accent: #f97316;
+  --ok: #34d399;
+  --err: #f87171;
+  --on-accent: #0b0b0f;
+  --on-err: #1a0505;
+  --radius: 14px;
+  --font-head: 'Chakra Petch', 'Inter', sans-serif;
+  --font-body: 'Inter', system-ui, sans-serif;
+  --pill-w: 52px;
+  --pill-h: clamp(140px, 45vh, 460px);
+  --gap: 14px;
+  --ease: 200ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #app { height: 100%; margin: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 400 15px/1.5 var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+h1, h2, h3 { font-family: var(--font-head); margin: 0; }
+
+button { font: inherit; cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+/* Shared controls */
+.card { padding: 14px; background: var(--surface); border: 1px solid var(--surface-2); border-radius: var(--radius); }
+.row { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+.note { margin: 0; font-size: 12px; color: var(--muted); }
+.err { margin: 0; font-size: 13px; color: var(--err); user-select: text; overflow-wrap: anywhere; }
+.muted { color: var(--muted); }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 34px; padding: 4px 12px; font-size: 13px; white-space: nowrap;
+  color: var(--text); background: transparent; border: 1px solid var(--surface-2); border-radius: var(--radius);
+  transition: color var(--ease), border-color var(--ease), background var(--ease), opacity var(--ease);
+}
+.btn:hover:not(:disabled) { border-color: var(--accent); }
+.btn:active:not(:disabled) { background: var(--surface-2); }
+.btn:disabled { opacity: 0.45; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.btn.primary:hover:not(:disabled) { filter: brightness(1.1); }
+.btn.danger { border-color: var(--err); color: var(--err); }
+.btn.danger:hover:not(:disabled) { background: var(--err); color: var(--on-err); }
+.btn.square { width: 34px; padding: 0; }
+.btn.square.danger:not(:hover) { border-color: var(--surface-2); }
+.btn.on { background: var(--err); border-color: var(--err); color: var(--on-err); }
+
+.field {
+  width: 100%; min-height: 38px; padding: 8px 10px; font: inherit; font-size: 14px;
+  color: var(--text); background: var(--bg); border: 1px solid var(--surface-2); border-radius: var(--radius);
+  transition: border-color var(--ease);
+}
+.field:hover:not(:disabled) { border-color: var(--muted); }
+.field:disabled { opacity: 0.45; }
+.field::placeholder { color: var(--muted); opacity: 0.8; }
+select.field { cursor: pointer; }
+
+.sw { width: 44px; height: 26px; border-radius: 13px; border: 0; background: var(--surface-2); position: relative; flex: none; transition: background var(--ease); }
+.sw i { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--text); transition: transform var(--ease); }
+.sw.on { background: var(--accent); }
+.sw.on i { transform: translateX(18px); }
+
+.blank { margin: auto; padding: 32px 16px; max-width: 440px; text-align: center; color: var(--muted); }
+.blank h2 { margin-bottom: 6px; font-size: 18px; color: var(--text); }
+.blank p { margin: 0 0 16px; font-size: 14px; }
+.face { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; flex: none; background: var(--surface-2); }
+
+input[type='range'] { accent-color: var(--accent); cursor: pointer; }
+input[type='checkbox'] { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; }

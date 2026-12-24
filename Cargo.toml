@@ -1,0 +1,42 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/axion-ipc",
+    "crates/axion-rpc",
+    "crates/axion-auth",
+    "crates/axion-audio",
+    "crates/axion-discord",
+    "crates/axion-bot",
+    "crates/axion-cli",
+    "src-tauri",
+]
+
+[workspace.package]
+version = "0.3.0"
+edition = "2021"
+license = "Apache-2.0"
+repository = "https://github.com/hasthij/Axion"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[workspace.dependencies]
+tokio = { version = "1", features = ["full"] }
+tokio-util = { version = "0.7", features = ["codec"] }
+futures = "0.3"
+bytes = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+anyhow = "1"
+dotenvy = "0.15"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+keyring = { version = "3", features = ["windows-native"] }
